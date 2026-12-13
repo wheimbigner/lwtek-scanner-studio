@@ -11,7 +11,7 @@ from tkinter import filedialog, messagebox, ttk
 import firmware_export
 import lwtek_core as core
 import native_usb
-from settings import SETTINGS
+from settings import PARAMETER_EXAMPLES, SETTINGS
 
 
 class Studio(tk.Tk):
@@ -113,8 +113,9 @@ class Studio(tk.Tk):
         self.value_area = ttk.Frame(left)
         self.value_area.pack(fill="x")
         ttk.Label(left, textvariable=self.guidance, wraplength=270).pack(anchor="w", pady=(4, 8))
-        self.buttons(left, [("Add to profile", self.add_setting)])
-        ttk.Label(left, text="Scan steps in order. Use a saved readback to check supported fields.",
+        self.buttons(left, [("Add to profile", self.add_setting), ("Send now", self.send_setting)])
+        ttk.Label(left, text="Send now uses the target in Direct USB commands. "
+                            "Scan profile steps in order.",
                   wraplength=260, style="Status.TLabel").pack(anchor="w", pady=(14, 0))
         self.category.set(next(iter(SETTINGS)))
         self.select_category()
@@ -193,6 +194,7 @@ class Studio(tk.Tk):
         self.custom_key = tk.StringVar(value="9")
         self.key_modifiers = {name: tk.BooleanVar(value=False) for name in core.CUSTOM_MODIFIERS}
         self.key_prefix = tk.BooleanVar(value=False)
+        self.key_suffix = tk.BooleanVar(value=False)
         self.key_payloads = tk.StringVar()
         ttk.Label(self.value_area, text="Custom slot").pack(anchor="w")
         self.combo(self.value_area, self.key_slot, ("1", "2", "3", "4"), self.preview_custom_key)
@@ -205,36 +207,51 @@ class Studio(tk.Tk):
                             command=self.preview_custom_key).pack(side="left", padx=(0, 5))
         ttk.Checkbutton(self.value_area, text="Replace current prefix with this slot",
                         variable=self.key_prefix, command=self.preview_custom_key).pack(anchor="w", pady=4)
+        ttk.Checkbutton(self.value_area, text="Replace current suffix with this slot",
+                        variable=self.key_suffix, command=self.preview_custom_key).pack(anchor="w")
         ttk.Label(self.value_area, textvariable=self.key_payloads, wraplength=270).pack(anchor="w")
         self.guidance.set(guidance)
         self.preview_custom_key()
 
-    def selected_custom_key_steps(self):
+    def selected_custom_key_steps(self, direct=False):
         return core.custom_key_steps(
             int(self.key_slot.get()), self.custom_key.get(),
             {name: variable.get() for name, variable in self.key_modifiers.items()},
             replace_prefix=self.key_prefix.get(),
+            replace_suffix=self.key_suffix.get(), direct=direct,
         )
 
     def preview_custom_key(self, _=None):
-        self.key_payloads.set("Scan in order\n" + "\n".join(step.payload for step in self.selected_custom_key_steps()))
+        slot = int(self.key_slot.get())
+        self.key_payloads.set(f"Slot {slot} uses byte {slot + 3:02X} on map 0. Scan in order.\n" +
+                              "\n".join(step.payload for step in self.selected_custom_key_steps()))
 
-    def add_setting(self):
+    @staticmethod
+    def option_step(option):
+        opcode, label = option.split(" ", 1)
+        return core.Step(label, "%%" + opcode) if opcode in ("EnterSet", "ExitSet") else core.spec(label, opcode)
+
+    def setting_steps(self, direct=False):
         name = self.setting.get()
         value = SETTINGS[self.category.get()][name]
         if name == "Custom key slot (BA11)":
-            steps = self.selected_custom_key_steps()
-            if len(self.steps) + len(steps) > 250:
-                raise ValueError("This shortcut would take the profile past 250 steps.")
-            for step in steps:
-                self.append_step(step)
-            return
+            return self.selected_custom_key_steps(direct=direct)
         if isinstance(value, str):
-            self.append_step(core.parameter(name, self.entry.get()))
-            return
-        opcode, label = self.option.get().split(" ", 1)
-        step = core.Step(label, "%%" + opcode) if opcode in ("EnterSet", "ExitSet") else core.spec(label, opcode)
-        self.append_step(step)
+            return [core.parameter(name, self.entry.get())]
+        return [self.option_step(self.option.get())]
+
+    def add_setting(self):
+        steps = self.setting_steps()
+        if len(self.steps) + len(steps) > 250:
+            raise ValueError("A profile can contain up to 250 steps.")
+        for step in steps:
+            self.append_step(step)
+
+    def send_setting(self):
+        steps = self.setting_steps(direct=True)
+        if self.command_devices_box.current() < 0 and not self.command_targets:
+            self.refresh_command_devices()
+        self.send_steps(steps)
 
     def append_step(self, step):
         if len(self.steps) == 250:
@@ -470,6 +487,7 @@ class Studio(tk.Tk):
 
     def build_direct(self):
         frame = self.tab("Direct USB commands")
+        self.direct_tab = frame
         ttk.Label(frame, text="Send the same setup payloads over the USB cable",
                   style="Section.TLabel").pack(anchor="w")
         self.command_transport = tk.StringVar(value="USB HID")
@@ -573,11 +591,6 @@ class Studio(tk.Tk):
         self.command_log.configure(state="disabled")
 
     def send_commands(self, mode):
-        index = self.command_devices_box.current()
-        if index < 0:
-            raise ValueError("Refresh the interfaces and select your scanner.")
-        if self.active:
-            raise ValueError("A device operation is already active.")
         if mode == "probe":
             steps = [core.spec("Report radio field 0", "BA0800")]
         elif mode == "selected":
@@ -587,6 +600,15 @@ class Studio(tk.Tk):
             steps = [self.steps[selected]]
         else:
             steps = self.steps[:]
+        self.send_steps(steps)
+
+    def send_steps(self, steps):
+        if self.active:
+            raise ValueError("A device operation is already active.")
+        index = self.command_devices_box.current()
+        if index < 0:
+            self.tabs.select(self.direct_tab)
+            raise ValueError("Choose the USB transport, refresh the interfaces, and select your scanner.")
         if not steps:
             raise ValueError("Add at least one step in Configure.")
         over_hid = self.command_transport.get() == "USB HID"
@@ -599,9 +621,9 @@ class Studio(tk.Tk):
                 packet_list.append((step.name, encoder(step.payload)))
             except ValueError as exc:
                 raise ValueError(f"Step {i} ({step.name}). {exc}") from exc
+        summary = "\n".join(f"{step.name}\n{step.payload}" for step in steps) if len(steps) <= 3 else steps[0].name
         if not messagebox.askyesno("Send setup commands",
-                                   f"Send {len(steps)} command(s) to {self.command_device.get()}? "
-                                   "Confirm that this interface belongs to the scanner.",
+                                   f"Send {len(steps)} command(s) to {self.command_device.get()}?\n\n{summary}",
                                    parent=self):
             return
         self.log_direct(f"\n{self.command_transport.get()}  •  {self.command_device.get()}")
@@ -736,12 +758,13 @@ class Studio(tk.Tk):
 
     def build_catalog(self):
         frame = self.tab("Command reference")
-        self.reference_kind, self.search = tk.StringVar(value="Firmware handlers"), tk.StringVar()
+        self.reference_kind, self.search = tk.StringVar(value="Configure commands"), tk.StringVar()
         line = ttk.Frame(frame)
         line.pack(fill="x")
         combo = ttk.Combobox(line, state="readonly", textvariable=self.reference_kind, width=25,
-                             values=("Firmware handlers", "All firmware opcode slots", "Native USB commands", "Manual barcodes",
-                                     "Settings fields", "Packed flags"))
+                             values=("Configure commands", "Firmware handlers", "All firmware opcode slots",
+                                     "Native USB commands", "Manual barcodes", "Settings fields",
+                                     "Packed flags", "Runtime fields and events"))
         combo.pack(side="left", padx=(0, 8))
         combo.bind("<<ComboboxSelected>>", self.filter_catalog)
         ttk.Entry(line, textvariable=self.search).pack(side="left", fill="x", expand=True)
@@ -762,23 +785,63 @@ class Studio(tk.Tk):
         self.search.trace_add("write", self.filter_catalog)
         self.filter_catalog()
 
+    def configure_reference(self, dispatch):
+        handlers = {row.get("payload", row.get("payload_family")): row
+                    for row in dispatch["base_opcodes"] + dispatch["ba_subaddresses"]}
+        rows = []
+        labels = {}
+        for category, controls in SETTINGS.items():
+            for setting, options in controls.items():
+                where = f"Configure → {category} → {setting}"
+                if isinstance(options, tuple):
+                    choices = [(self.option_step(option), "") for option in options]
+                elif setting == "Custom key slot (BA11)":
+                    choices = [(core.spec(f"Custom key slot {slot}", f"BA11{slot:02X}"),
+                                f"{options}\nUse map 0 and affix byte {slot + 3:02X}. "
+                                "For direct USB, Studio uses BA3E06 with the selected slot, modifiers and key usage.")
+                               for slot in range(1, 5)]
+                elif setting in PARAMETER_EXAMPLES:
+                    example = PARAMETER_EXAMPLES[setting]
+                    choices = [(core.parameter(setting, example), f"{options}\nExample input {example!r}")]
+                else:
+                    rows.append(("User-supplied payload", "Configure", setting, f"{where}\n{options}"))
+                    continue
+                for step, notes in choices:
+                    opcode = step.payload.removeprefix(core.PREFIX)
+                    family = core.PREFIX + opcode[:(4 if opcode.startswith("BA") else 2)]
+                    row = handlers.get(family, {})
+                    detail = "\n".join(filter(None, (where, notes, self.dispatch_detail(row))))
+                    rows.append((step.payload, "Configure example" if notes and setting in PARAMETER_EXAMPLES
+                                 else "Configure", f"{setting} · {step.name}" if setting != step.name else setting,
+                                 detail))
+                    labels.setdefault(family, []).append(f"{step.payload}  •  {setting} / {step.name}")
+        return rows, labels
+
+    @staticmethod
+    def dispatch_detail(row):
+        return "\n".join(filter(None, (row.get("meaning"), row.get("arguments"), row.get("notes"),
+                                        "Image offset " + row["image_offset"] if "image_offset" in row else "")))
+
     def filter_catalog(self, *_):
         kind = self.reference_kind.get()
-        match = self.search.get().strip().casefold()
+        terms = self.search.get().casefold().split()
         data = self.evidence
         entries = []
-        if kind in ("Firmware handlers", "All firmware opcode slots"):
+        if kind == "Configure commands":
+            entries, _ = self.configure_reference(data["dispatch"])
+        elif kind in ("Firmware handlers", "All firmware opcode slots"):
             dispatch = data["dispatch"]
+            _, labels = self.configure_reference(dispatch)
             valid = {"handler_present", "conditional_table_index", "extended_family"}
             for row in dispatch["base_opcodes"] + dispatch["ba_subaddresses"]:
                 status = row["status"]
                 if kind == "Firmware handlers" and status not in valid:
                     continue
                 key = row.get("payload", row.get("payload_family"))
-                label = row.get("meaning") or ""
-                detail = "\n".join(filter(None, (label, row.get("arguments"), row.get("notes"),
-                                                  "Image offset " + row["image_offset"]
-                                                  if "image_offset" in row else "")))
+                label = row.get("meaning") or "Default branch or unresolved behavior"
+                detail = self.dispatch_detail(row)
+                if key in labels:
+                    detail += "\n\nConfigure\n" + "\n".join(labels[key])
                 entries.append((key, status.replace("_", " "), label, detail))
         elif kind == "Native USB commands":
             entries = [(row["key"], "Native USB", row["meaning"], row["notes"])
@@ -796,11 +859,21 @@ class Studio(tk.Tk):
             entries = [(row["offset"], "Record field", row["meaning"] or "Unresolved",
                         f"RAM {row['address']}\nWriters {' / '.join(row.get('spec_code_writers', []))}")
                        for row in data["flags"]["settings_bytes"]]
-        else:
+        elif kind == "Packed flags":
             entries = [(row["mask"], f"Bit {row['bit']}", row["meaning"],
                         f"{row['writers']}\n{row['consumer_status']}")
                        for row in data["flags"]["settings_word_bits"]]
-        self.catalog_rows = [row for row in entries if match in " ".join(row).casefold()]
+        else:
+            for row in data["flags"]["runtime_fields"]:
+                writes = ", ".join(row.get("write_offsets", []))
+                reads = ", ".join(row.get("read_or_use_offsets", []))
+                entries.append((row["address"], "Runtime RAM", row["meaning"] or "Unresolved",
+                                f"Capture writes {writes or 'unresolved'}\nCapture reads {reads or 'unresolved'}"))
+            for row in data["flags"]["runtime_event_word_bits"]:
+                writers = ", ".join(row.get("spec_code_writers", []))
+                entries.append((f"Event bit {row['bit']}", "Runtime event", row["meaning"] or "Unresolved",
+                                f"Writers {writers or 'unresolved'}"))
+        self.catalog_rows = [row for row in entries if all(term in " ".join(row).casefold() for term in terms)]
         self.fill_rows(self.catalog, [row[:3] for row in self.catalog_rows])
         self.catalog_detail()
 

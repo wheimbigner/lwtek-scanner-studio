@@ -8,8 +8,8 @@ py -3 -m pip install hidapi pyserial zxing-cpp
 
 ## Configure a scanner
 
-1. In **Configure**, pick a category, setting, and value. Select **Add step** for each change.
-2. Review the exact payload. Apply it using **Direct USB commands** or scan its barcode. Use **Next code** to advance through the barcode profile. Use a QR preview or the printable sheet for long commands or when your scanner has trouble reading its screen.
+1. In **Configure**, pick a category, setting, and value. Select **Send now** to use the scanner selected under **Direct USB commands**, or **Add to profile** to build an ordered barcode sequence.
+2. Review the exact payload. For a saved profile, send it from **Direct USB commands** or use **Next code** to scan its barcodes in order. Use a QR preview or the printable sheet for payloads beyond the active USB interface's packet limit.
 3. Save the profile as JSON if you want to reuse it. **Export print sheet** produces self-contained HTML with scannable barcodes.
 4. Use **Firmware & scan test** to capture results returned in keyboard mode, or use **USB & snapshots** to compare saved settings. The keyboard tester shows what Windows delivers to a text control. Windows can represent CR and LF identically there.
 
@@ -29,7 +29,9 @@ Under **Configure → Output → Custom key slot (BA11)**, select a slot and key
 | 4 | `%%SpecCodeBA0000` | Select control-character map 0. |
 | 5 | `%%SpecCodeBA3E000204` | Replace the prefix with the one-byte reference to slot 1. |
 
-To combine a shortcut with text, program the slot, select map 0, then use **Prefix hex**. Slot references 1–4 are `04`, `05`, `06`, and `07`. For example, `04 3E 20` sets slot 1 followed by `> `. **Prefix hex** replaces the entire prefix. Changing the control-character map also changes how other control bytes are interpreted. A host receiving raw serial bytes may receive the control byte itself. The payloads and keyboard translation were checked against the firmware. Sending a scan with this prefix to hardware is still untested. [AlacrityDirect prefix manual](https://alacritydirect.com/wp-content/uploads/2025/02/Wireless-Barcode-Scanner-Prefix-and-Suffix-Setting-Manual-V1.0.pdf#page=10) · [USB HID key usages](https://www.usb.org/sites/default/files/hut1_12.pdf#page=55)
+All four slots support F1–F24. Select **Replace current prefix with this slot** or **Replace current suffix with this slot** to put that shortcut before or after scan data. **Send now** uses the single `BA3E06` slot setter over USB and applies any selected affix afterward. Adding to a profile uses the scan sequence above.
+
+To combine a shortcut with text, program the slot, select map 0, then use **Prefix hex** or **Suffix hex**. Slot references 1–4 are `04`, `05`, `06`, and `07`. For example, `04 3E 20` sets slot 1 followed by `> `. The hex editor replaces the entire selected affix. Changing the control-character map also changes how other control bytes are interpreted. A host receiving raw serial bytes may receive the control byte itself. The payloads and keyboard translation were checked against the firmware. Live keystroke delivery is untested. [AlacrityDirect prefix manual](https://alacritydirect.com/wp-content/uploads/2025/02/Wireless-Barcode-Scanner-Prefix-and-Suffix-Setting-Manual-V1.0.pdf#page=10) · [USB HID key usages](https://www.usb.org/sites/default/files/hut1_12.pdf#page=56)
 
 ## Direct USB setup commands
 
@@ -58,6 +60,6 @@ Studio reads the bootloader and application using the read-only HID flash comman
 
 The target is the LW-6.01P controller sampled here with LW-6.00B as its bootloader. Controller setup commands have barcode, HID, and USB-COM delivery options. USB HID also supports saved-settings readback. The utility provides no firmware updater or raw flash-write operation.
 
-**Command reference** includes all 512 dispatcher slots, expanded entries for all 29 implemented BA subaddresses, native USB commands, 244 record bytes, 32 flag bits, and 1,499 historical manual or vendor payloads. Source labels from other scanner models are searchable as references. Their compatibility varies. In particular, this firmware does not establish the Jooytec optical engine's programming dialect. Optical settings such as symbology enable/disable remain model-dependent. Add a selected printable manual barcode to your profile from the catalog, or enter an exact code from your scanner's manual in the raw barcode field.
+**Command reference** opens with **Configure commands**, using the same labels and parameter encoder as the Configure tab. Select a row to see the setting, payload or example, arguments, and firmware notes. The other views cover all 512 dispatcher slots, native USB commands, 244 record bytes, 32 flag bits, runtime fields and events, and 1,499 historical manual or vendor payloads. Source labels from other scanner models are searchable as references. Their compatibility varies. In particular, this firmware does not establish the Jooytec optical engine's programming dialect. Optical settings such as symbology enable/disable remain model-dependent. Add a selected printable manual barcode to your profile from the catalog, or enter an exact code from your scanner's manual in the raw barcode field.
 
 Currently verified on the PC using the supplied images and recorded reports. A physical apply-and-readback run is still needed.

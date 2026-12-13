@@ -34,6 +34,7 @@ CUSTOM_KEYS = {
     "End": 0x4D, "Page Down": 0x4E, "Right Arrow": 0x4F, "Left Arrow": 0x50,
     "Down Arrow": 0x51, "Up Arrow": 0x52,
     **{f"F{i}": 0x39 + i for i in range(1, 13)},
+    **{f"F{i}": 0x68 + i - 13 for i in range(13, 25)},
     **{f"Keypad {i}": 0x58 + i for i in range(1, 10)},
     "Keypad 0": 0x62, "Keypad Enter": 0x58,
 }
@@ -56,22 +57,24 @@ def spec(name, opcode):
     return Step(name, PREFIX + opcode)
 
 
-def custom_key_steps(slot, key, modifiers, replace_prefix=False):
+def custom_key_steps(slot, key, modifiers, replace_prefix=False, *, replace_suffix=False, direct=False):
     if slot not in range(1, 5) or key not in CUSTOM_KEYS or modifiers.keys() - CUSTOM_MODIFIERS.keys():
         raise ValueError("Select a custom character slot, supported key, and modifiers.")
     enabled = [name for name in CUSTOM_MODIFIERS if modifiers.get(name)]
     mask = sum(CUSTOM_MODIFIERS[name] for name in enabled)
     chord = "+".join([*enabled, key])
-    steps = [
+    usage = CUSTOM_KEYS[key]
+    steps = [parameter("Custom key mapping", f"{slot:02X} {mask:02X} {usage:02X}")] if direct else [
         spec(f"Select custom character slot {slot}", f"BA11{slot:02X}"),
         Step(f"Set slot {slot} modifiers", f"%%{mask:02X}"),
-        Step(f"Set slot {slot} key ({chord})", f"%%{CUSTOM_KEYS[key]:02X}"),
+        Step(f"Set slot {slot} key ({chord})", f"%%{usage:02X}"),
     ]
+    if replace_prefix or replace_suffix:
+        steps.append(spec("Select control-character map 0", "BA0000"))
     if replace_prefix:
-        steps.extend([
-            spec("Select control-character map 0", "BA0000"),
-            parameter("Prefix hex", f"{slot + 3:02X}"),
-        ])
+        steps.append(parameter("Prefix hex", f"{slot + 3:02X}"))
+    if replace_suffix:
+        steps.append(parameter("Suffix hex", f"{slot + 3:02X}"))
     return steps
 
 

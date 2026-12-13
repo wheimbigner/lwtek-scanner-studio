@@ -30,14 +30,14 @@ SETTINGS = {
             "5D Slovak", "5E Thai",
         ),
         "Control-character map": tuple(f"BA000{i} Map {i}" for i in range(5)),
-        "Custom key slot (BA11)": "Program a shortcut and optionally use it as the entire prefix.",
-        "Custom key mapping": "Three hex bytes. Slot 01–04 followed by two mapping bytes.",
-        "Single keyboard event": "Two hex bytes for HID modifier and key usage, such as 00 04 for the A key.",
+        "Custom key slot (BA11)": "Program any slot and optionally replace the entire prefix or suffix with it. Use a keyboard output route.",
+        "Custom key mapping": "Three hex bytes for slot 01–04, modifier mask, and HID usage. Example 04 00 73 programs F24 in slot 4.",
+        "Single keyboard event": "Two hex bytes for HID modifier and key usage, such as 00 68 for F13.",
     },
     "Sound & power": {
         "Sound level": ("94 Off", "95 Low", "96 Medium", "97 High"),
         "Feedback variant": ("28 Bit 2 clear", "29 Bit 2 set"),
-        "Feedback timing": ("7D Preset 0", "7C Preset 1"),
+        "Buzzer pitch": ("7C Lower pitch", "7D Higher pitch"),
         "Sleep preset": ("30 About 30 seconds", "31 About 1 minute", "32 About 2 minutes",
                          "33 About 5 minutes", "34 About 10 minutes", "35 About 30 minutes", "36 Disabled"),
         "Custom sleep ticks": "Stored value, 0–65535. 255 is the disabled sentinel.",
@@ -49,8 +49,9 @@ SETTINGS = {
         "Wireless and USB mode": ("A8 2.4 GHz receiver [mode change]",
                                    "A9 Virtual Bluetooth [mode change]",
                                    "AA Bluetooth HID [mode change]", "AB Bluetooth SPP [mode change]",
-                                   "AC Bluetooth BLE [mode change]", "AD Android input [mode change]",
-                                   "AE USB virtual COM [mode change]"),
+                                   "AC Bluetooth BLE [mode change]", "AD Android input (SPP path) [mode change]",
+                                   "AE USB virtual COM [mode change]",
+                                   "AF Virtual Bluetooth with USB-COM [mode change]"),
         "Wireless pairing": ("99 Start pairing [mode change]",),
         "USB session routing": ("BA1F00 Normal USB session detection",
                                 "BA1F01 Ignore USB session in main loop [mode change]"),
@@ -63,6 +64,7 @@ SETTINGS = {
         "Pacing preset": ("B0 0", "B1 10", "B2 30", "B3 100"),
         "On-screen keyboard signal": ("7A Disable on supported modes", "7B Enable on supported modes",
                                       "1A Toggle on supported modes"),
+        "Long-press Bluetooth HID search": ("78 Disable", "79 Enable"),
         "Device name": "1–16 printable ASCII characters.",
     },
     "Inventory": {
@@ -90,5 +92,24 @@ SETTINGS = {
         "Unidentified flag 23": ("BA2600 Clear bit 23", "BA2601 Set bit 23"),
         "Raw barcode": "1–100 printable ASCII characters. Review the exact payload before scanning.",
     },
+}
+
+# The reference uses these examples with the same parameter encoder as Configure.
+PARAMETER_EXAMPLES = {
+    "Prefix text": "> ",
+    "Suffix text": "<",
+    "Prefix hex": "04",
+    "Suffix hex": "07",
+    "Strip leading characters": "1",
+    "Strip trailing characters": "1",
+    "GS replacement byte": "FF",
+    "Custom key mapping": "04 00 73",
+    "Single keyboard event": "00 68",
+    "Custom sleep ticks": "178",
+    "Pacing value": "30",
+    "Device name": "Scanner",
+    "Set clock": "20261213153000",
+    "Trigger countdown value": "10",
+    "Bluetooth key-report cutoff": "85",
 }
 

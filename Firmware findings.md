@@ -86,10 +86,21 @@ All commands here are textual SpecCodes. The controls are based on the LW-6.01P 
 
 ### Custom slots, Cyrillic mapping, and service paths
 
+- **F13–F24** occupy keyboard usage IDs `68`–`73`. `BA11` and `BA3E06` accept them in each of the four slots. The wired keyboard descriptor at `0xF6F6` declares a keyboard usage maximum of `90` hex. The formatter copies the stored usage into the report. Host behavior on a physical scanner has not been measured. [USB HID usage tables](https://www.usb.org/sites/default/files/hut1_12.pdf#page=56)
 - **BA11** arms a slot and consumes two subsequent `%%xx` barcodes. The first supplies a modifier mask from `00` through `07`, and the second supplies a HID usage. The firmware writes the pair into settings `+0x74` through `+0x7B`, marks settings dirty, and reloads the active map. Map 0 copies those four pairs to output bytes `04` through `07`. `BA3E06` also writes the same pair via a single command. The [prefix example](README.md#use-a-custom-key-as-a-prefix) gives the ordered barcodes.
 - **BA14** selects Cyrillic byte order for the Russian keyboard layout (index `0C`, SpecCode `4C`). `BA1400` uses the CP1251 order and `BA1401` loads the KOI8-R override. The key usages and case bits match all 64 Cyrillic alphabet positions in the `C0`–`FF` range. This evidence covers keyboard output for those single-byte characters.
 - **BA13** enters or restores temporary service transports. One entry branch backs up the prior mode and framing options, selects internal mode 2 and erases inventory storage. Another selects mode 3. The restore path reapplies the backup and can also erase inventory. The scanner's service exchange and resulting host enumeration remain unverified.
 - **BA0E** schedules the updater's deferred boot-target change. The worker checks the target in flash and can replace the three-byte boot-selection record before requesting reset. The selected entry matches the scope of the LW-6.00B bootloader capture. The scanner's saved low-flash record targets the application during ordinary operation. Post-reset USB enumeration and the complete live transition remain unverified.
+
+### Transport and radio details
+
+| SpecCode | Firmware behavior |
+| --- | --- |
+| `AB` / `AD` | Both select internal mode 2, the Bluetooth SPP path. AD sets saved bit 7 and AB clears it. The manual calls AD Android input. Its Android app or input method and the downstream use of the bit remain unresolved. |
+| `A9` / `AF` | Both select Virtual Bluetooth mode 9. A9 clears the USB virtual-serial option. AF sets it and reinitializes USB unless both settings are already active. Simultaneous delivery is untested. |
+| `BA06` | External 2.4 GHz test submode, channel-sweep gate, or direct channel write. The sweep wraps from decimal channel 70 to 10. Native USB-COM BA 06 instead forwards bytes to the internal UART. |
+| `BA44` | Temporarily advertises four supplied bytes twice in a BLE advertising buffer. This fits a device-discovery or matching tag. The receiving side and any pairing handshake are unverified. |
+| `BA52` | Selectors 00–02 reset one of two radio records. Selectors 03–04 zero one of two six-byte Bluetooth peer addresses. |
 
 ## Direct configuration over the USB cable
 
